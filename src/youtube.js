@@ -114,6 +114,44 @@ export function sanitizeFilename(name) {
     .slice(0, 140) || 'video';
 }
 
+// Turn yt-dlp's dump JSON into the shape the app uses. A format with no codec
+// fields at all (Streamable's plain "mp4") is a complete playable file and must
+// not be dropped; only skip explicit audio-only / storyboard entries from the
+// video list.
+export function normalizeInfo(j, url = '') {
+  const allFormats = Array.isArray(j.formats) ? j.formats : [];
+  const videoFormats = allFormats.filter((f) => {
+    if (f.vcodec === 'none') return false;
+    if (f.ext === 'mhtml' || /storyboard/i.test(f.format_note || '')) return false;
+    return Boolean(f.url || f.format_id);
+  });
+  const hasAudioOnly = allFormats.some((f) => f.vcodec === 'none' && f.acodec && f.acodec !== 'none');
+  return {
+    id: j.id,
+    title: j.title || j.fulltitle || 'video',
+    uploader: j.uploader || j.channel || '',
+    duration: j.duration || 0,
+    thumbnail: j.thumbnail || '',
+    webpageUrl: j.webpage_url || url,
+    extractor: j.extractor || j.extractor_key || '',
+    hasAudioOnly: Boolean(hasAudioOnly),
+    formats: videoFormats
+      .map((f) => ({
+        id: f.format_id,
+        ext: f.ext,
+        resolution: f.resolution || (f.height ? `${f.width || ''}x${f.height}` : ''),
+        height: f.height || 0,
+        fps: f.fps || 0,
+        filesize: f.filesize || f.filesize_approx || 0,
+        vcodec: f.vcodec || '',
+        acodec: f.acodec || '',
+        note: f.format_note || '',
+        protocol: f.protocol || '',
+      }))
+      .sort((a, b) => (b.height || 0) - (a.height || 0)),
+  };
+}
+
 // Run yt-dlp to inspect a URL: title, duration, available formats.
 export async function inspect(url, { timeoutMs = 60000 } = {}) {
   const args = [
@@ -140,30 +178,8 @@ export async function inspect(url, { timeoutMs = 60000 } = {}) {
       }
       try {
         const j = JSON.parse(out);
-        resolve({
-          id: j.id,
-          title: j.title || j.fulltitle || 'video',
-          uploader: j.uploader || j.channel || '',
-          duration: j.duration || 0,
-          thumbnail: j.thumbnail || '',
-          webpageUrl: j.webpage_url || url,
-          extractor: j.extractor || j.extractor_key || '',
-          formats: (j.formats || [])
-            .filter((f) => f.vcodec && f.vcodec !== 'none')
-            .map((f) => ({
-              id: f.format_id,
-              ext: f.ext,
-              resolution: f.resolution || (f.height ? `${f.height}p` : ''),
-              height: f.height || 0,
-              fps: f.fps || 0,
-              filesize: f.filesize || f.filesize_approx || 0,
-              vcodec: f.vcodec || '',
-              acodec: f.acodec || (f.audio_channels ? 'aac' : 'none'),
-              note: f.format_note || '',
-              protocol: f.protocol || '',
-            }))
-            .sort((a, b) => (b.height || 0) - (a.height || 0)),
-        });
+        resolve(normalizeInfo(j, url));
+        return;
       } catch (e) {
         reject(new Error('Could not parse yt-dlp output: ' + e.message));
       }

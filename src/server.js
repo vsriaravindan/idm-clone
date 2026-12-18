@@ -25,6 +25,23 @@ import {
   sanitizeFilename as ytSafeName,
   DEFAULT_FORMAT as YT_DEFAULT_FORMAT,
 } from './youtube.js';
+import { pageInspect } from './pageinspect.js';
+
+// yt-dlp format selector from a request body. `selector` is a ready-made
+// yt-dlp expression from the quality panel; `formatId` is a bare format id
+// (old style, already video-only) that needs an audio fallback; `audioOnly`
+// asks for the best audio track alone.
+function ytSelectorFrom(body) {
+  if (body.selector) return String(body.selector);
+  if (body.audioOnly) return 'ba[ext=m4a]/ba/b';
+  if (body.formatId) {
+    const id = String(body.formatId);
+    // already a full expression ("137+ba/b" or "ba[ext=m4a]/ba/b")
+    if (/[+/[]/.test(id)) return id;
+    return `${id}+ba/b`;
+  }
+  return YT_DEFAULT_FORMAT;
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -401,11 +418,7 @@ const server = http.createServer(async (req, res) => {
         try {
           const job = await createYtJob({
             url: body.url,
-            formatSelector: body.audioOnly
-              ? 'ba[ext=m4a]/ba/b'
-              : body.formatId
-                ? `${body.formatId}+ba/b`
-                : YT_DEFAULT_FORMAT,
+            formatSelector: ytSelectorFrom(body),
             customName: body.filename,
           });
           return json(res, 201, { download: job });
@@ -566,7 +579,8 @@ const server = http.createServer(async (req, res) => {
           }
         }
         const id = randomUUID();
-        const filename = (body.filename && body.filename.trim()) || `${label.replace(/x/, 'p')}-${Date.now()}.mp4`;
+        let filename = (body.filename && body.filename.trim()) || `${label.replace(/x/, 'p')}-${Date.now()}.mp4`;
+        if (!/\.[a-z0-9]{2,5}$/i.test(filename)) filename += '.mp4';
         const filepath = uniquePath(FILES, filename);
         const job = {
           id,
@@ -644,16 +658,34 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/youtube/add' && req.method === 'POST') {
       const body = await readBody(req);
       if (!body.url) return json(res, 400, { error: 'url is required' });
-      let selector = YT_DEFAULT_FORMAT;
-      if (body.audioOnly) selector = 'ba[ext=m4a]/ba/b';
-      else if (body.formatId) selector = `${body.formatId}+ba/b`;
       try {
         const job = await createYtJob({
           url: body.url,
-          formatSelector: selector,
+          formatSelector: ytSelectorFrom(body),
           customName: body.filename,
         });
         return json(res, 201, { download: job });
+      } catch (e) {
+        return json(res, 400, { error: e.message });
+      }
+    }
+
+    // Unified quality list for the in-page "Download this video" panel.
+    // yt-dlp sites -> formats from yt-dlp; any other page -> the media the
+    // extension detected (HLS masters expanded, files probed, noise dropped).
+    if (p === '/api/page/inspect' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body.url) return json(res, 400, { error: 'url is required' });
+      const isYtdlp = Boolean(body.ytdlp) || looksLikeYtdlpSite(body.url);
+      try {
+        const info = await pageInspect({
+          url: body.url,
+          isYtdlp,
+          candidates: Array.isArray(body.candidates) ? body.candidates : [],
+          referer: body.url,
+          ytInspect,
+        });
+        return json(res, 200, info);
       } catch (e) {
         return json(res, 400, { error: e.message });
       }

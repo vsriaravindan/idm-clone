@@ -11,6 +11,7 @@ import {
   ytdlpConfig,
   cookieArgs,
   jsRuntimeArgs,
+  normalizeInfo,
 } from '../src/youtube.js';
 
 test('isYoutube recognises every YouTube URL shape', () => {
@@ -98,4 +99,29 @@ test('jsRuntimeArgs points yt-dlp at the running Node', () => {
   assert.deepEqual(args, ['--js-runtimes', 'node:/usr/bin']);
   assert.deepEqual(jsRuntimeArgs(''), []);
   assert.deepEqual(jsRuntimeArgs('/definitely/not/here/node'), []);
+});
+
+test('normalizeInfo keeps formats with no codec info (Streamable plain mp4)', () => {
+  const info = normalizeInfo({
+    id: 'moo', title: 'me irl', duration: 12,
+    formats: [{ format_id: 'mp4', ext: 'mp4', resolution: '852x480', height: 480, url: 'https://x/v.mp4' }],
+  });
+  assert.equal(info.formats.length, 1);
+  assert.equal(info.formats[0].id, 'mp4');
+  assert.equal(info.formats[0].height, 480);
+  assert.equal(info.hasAudioOnly, false);
+});
+
+test('normalizeInfo drops audio-only and storyboard entries from the video list but flags audio-only', () => {
+  const info = normalizeInfo({
+    id: 'x', title: 't',
+    formats: [
+      { format_id: '251', ext: 'webm', vcodec: 'none', acodec: 'opus', url: 'https://x/a.webm' },
+      { format_id: 'sb0', ext: 'mhtml', vcodec: 'none', acodec: 'none', format_note: 'storyboard', url: 'https://x/sb' },
+      { format_id: '137', ext: 'mp4', resolution: '1920x1080', height: 1080, vcodec: 'avc1', acodec: 'none', protocol: 'https', url: 'https://x/v.mp4' },
+    ],
+  });
+  assert.equal(info.formats.length, 1);
+  assert.equal(info.formats[0].id, '137');
+  assert.equal(info.hasAudioOnly, true);
 });

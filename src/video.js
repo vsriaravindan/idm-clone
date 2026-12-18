@@ -1,10 +1,22 @@
 // Video grabbing: direct media files via the segment downloader, and HLS/m3u8
 // playlists via ffmpeg (which handles AES keys and separate audio tracks).
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
-import { probe, buildSegments, startJob, UA } from './downloader.js';
+import { probe, buildSegments, startJob, UA, httpGetBuffer } from './downloader.js';
 
-export const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
+// Same resolution order as the yt-dlp wrapper: explicit env var, then the
+// bundled ffmpeg in this box's tools dir, then PATH. A service's PATH is often
+// minimal, so relying on `ffmpeg` alone fails with ENOENT.
+export const FFMPEG =
+  process.env.FFMPEG_PATH ||
+  (fs.existsSync('/home/ubuntu/.hermes/tools/ffmpeg-9.0.1-linux-x64/bin/ffmpeg')
+    ? '/home/ubuntu/.hermes/tools/ffmpeg-9.0.1-linux-x64/bin/ffmpeg'
+    : 'ffmpeg');
+
+export function ffmpegPath() {
+  return FFMPEG;
+}
 
 export function looksLikeHls(url) {
   return /\.m3u8(\?|$)/i.test(url);
@@ -18,9 +30,9 @@ export function looksLikeMedia(url) {
 export async function fetchPlaylist(url, referer) {
   const headers = { 'User-Agent': UA };
   if (referer) headers.Referer = referer;
-  const res = await fetch(url, { headers });
-  if (!res.ok) throw new Error(`HTTP ${res.status} fetching playlist`);
-  return await res.text();
+  const { status, body } = await httpGetBuffer(url, { headers });
+  if (status < 200 || status >= 300) throw new Error(`HTTP ${status} fetching playlist`);
+  return body.toString('utf8');
 }
 
 export function parsePlaylist(text, baseUrl) {

@@ -109,12 +109,117 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 });
 chrome.tabs.onRemoved.addListener((tabId) => perTab.delete(tabId));
 
-// ---- messaging with the popup ----
+// ---- in-page "Download this video" panel support ---------------------------
+// Sites yt-dlp knows: the panel asks the server to inspect the page URL and
+// offers the real formats. Everywhere else the panel offers the media the
+// extension saw on the page (plus what the DOM exposes).
+const YTDLP_HOSTS = [
+  'youtube.com', 'youtu.be', 'youtube-nocookie.com',
+  'vimeo.com', 'twitter.com', 'x.com', 'instagram.com', 'tiktok.com',
+  'facebook.com', 'fb.watch', 'reddit.com', 'v.redd.it', 'dailymotion.com',
+  'twitch.tv', 'soundcloud.com', 'streamable.com', 'bilibili.com',
+  'rumble.com', 'odysee.com', 'pinterest.com', 'linkedin.com',
+];
+
+function isYtdlpHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^www\./, '');
+  return YTDLP_HOSTS.some((k) => h === k || h.endsWith('.' + k));
+}
+
+function candidateKey(kind, url) {
+  return kind === 'hls' || kind === 'dash' ? url : url.split('?')[0];
+}
+
+// Merge the tab's network-detected items with DOM candidates from the page.
+function gatherCandidates(tabId, domList) {
+  const out = [];
+  const seen = new Set();
+  const add = (url, kind, name) => {
+    if (!url || !/^https?:/i.test(url)) return;
+    const k = kind ? candidateKey(kind, url) : url.split('?')[0];
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ url, kind, name: name || guessName(url, '') });
+  };
+  for (const c of domList || []) {
+    const kind = c.kind || classify(c.url, '') || 'file';
+    add(c.url, kind, c.name);
+  }
+  for (const it of perTab.get(tabId)?.values() || []) add(it.url, it.kind, it.name);
+  return out;
+}
+
+// ---- messaging with the popup and the content script ----------------------
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  const tabId = sender?.tab?.id;
   if (msg.type === 'getForTab') {
-    const tabId = msg.tabId;
-    const list = [...(perTab.get(tabId)?.values() || [])].sort((a, b) => b.foundAt - a.foundAt);
+    const id = msg.tabId;
+    const list = [...(perTab.get(id)?.values() || [])].sort((a, b) => b.foundAt - a.foundAt);
     sendResponse({ items: list, server: SERVER });
+    return true;
+  }
+  if (msg.type === 'csDetect') {
+    // Can the panel be shown on this page? Yes when the tab has detected media,
+    // or the page is a video page on a yt-dlp site (player may mount late).
+    const p = msg.payload || {};
+    let host = '';
+    let path = '';
+    try { const u = new URL(p.pageUrl || ''); host = u.hostname; path = u.pathname + u.search; } catch {}
+    const isYt = isYtdlpHost(host);
+    const items = [...(perTab.get(tabId)?.values() || [])];
+    const hasMedia = items.length > 0 || (p.candidates || []).length > 0;
+    // A yt-dlp site counts only on a video-looking URL, never its home page.
+    const videoUrl = /(^|\.)(youtube\.com|youtu\.be)$/i.test(host.replace(/^www\./, ''))
+      ? /\/watch|\/shorts\/|youtu\.be\/|\/embed\//i.test(path)
+      : isYt && path.length > 1 && !/^\/?(\?.*)?$/.test(path) && !/^\/(explore|watch|trending|@[^/]+$)/i.test(path);
+    const eligible = hasMedia || videoUrl;
+    sendResponse({ ok: true, eligible, pageUrl: p.pageUrl, ytdlp: isYt, title: '', uploader: '', duration: 0, thumbnail: p.poster || '', count: items.length });
+    return true;
+  }
+  if (msg.type === 'inspect') {
+    const p = msg.payload || {};
+    let host = '';
+    try { host = new URL(p.url || '').hostname; } catch {}
+    const isYt = isYtdlpHost(host);
+    const body = { url: p.url, candidates: gatherCandidates(tabId, p.candidates) };
+    if (isYt) body.ytdlp = true;
+    fetch(`${SERVER}/api/page/inspect`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) return sendResponse({ ok: false, status: r.status, error: data.error || `HTTP ${r.status}` });
+        sendResponse({ ok: true, info: data });
+      })
+      .catch((e) => sendResponse({ ok: false, error: 'Download Manager unreachable: ' + e.message }));
+    return true;
+  }
+  if (msg.type === 'addVideo') {
+    const p = msg.payload || {};
+    // Format rows carry a full yt-dlp selector; media rows carry the stream URL.
+    let url;
+    let body;
+    if (p.selector) {
+      url = `${SERVER}/api/add`;
+      body = { url: p.url, formatId: p.selector, ytdlp: true };
+      if (p.audioOnly) body.audioOnly = true;
+    } else {
+      const isStream = p.video || /\.(m3u8|mpd)(\?|#|$)/i.test(p.url || '');
+      url = `${SERVER}${isStream ? '/api/video/grab' : '/api/add'}`;
+      body = { url: p.url, filename: p.filename, referer: p.referer };
+    }
+    fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        sendResponse({ ok: r.ok, status: r.status, data });
+      })
+      .catch((e) => sendResponse({ ok: false, error: 'Download Manager unreachable: ' + e.message }));
     return true;
   }
   if (msg.type === 'getAllDetected') {

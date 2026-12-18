@@ -5,7 +5,9 @@ scratch as a local web app: **segmented multi-connection downloads**, **pause an
 resume**, a **download queue**, **live per-connection progress** and speed, an
 **HLS (`.m3u8`) video grabber**, **YouTube and 1000+ other sites via yt-dlp**,
 and a **browser extension for Chrome, Brave, Edge and Firefox** that detects
-videos on any page and sends them straight to the manager.
+videos on any page, puts an IDM-style **"Download this video" pill** on the
+player with a quality picker, and sends the chosen stream straight to the
+manager.
 
 No npm dependencies. Node 24's built-in `node:sqlite`, global `fetch`, `ffmpeg`
 and `yt-dlp` do all the work.
@@ -42,7 +44,7 @@ cd /home/ubuntu/projects/idm-clone
 node --test "test/*.test.js"
 ```
 
-21 tests: the download engine against a **real local HTTP origin** (no mocks) —
+33 tests: the download engine against a **real local HTTP origin** (no mocks) —
 byte-identical reassembly, true parallelism, pause stopping the transfer dead,
 resume continuing from the exact byte — plus the yt-dlp helpers (URL routing,
 progress parsing, error messages, filename sanitising).
@@ -55,6 +57,7 @@ node scripts/e2e-extension.mjs <extension-id>   # detection on a live page
 node scripts/e2e-popup.mjs <extension-id>       # real popup, click Download
 node scripts/e2e-hls.mjs <extension-id>         # popup → HLS → ffmpeg → MP4
 node scripts/e2e-popup-youtube.mjs <extension-id> # YouTube card on a real YouTube tab
+node scripts/e2e-pill.mjs <extension-id> [page] [row] # in-page pill → quality panel → download
 node scripts/e2e-firefox.mjs                    # Firefox MV2: install, detect, send, render
 ```
 
@@ -81,6 +84,7 @@ against the same popup.js/background.js.
 | Video grabber | `.m3u8` playlists (including master playlists with variants) are muxed to MP4 via ffmpeg |
 | **YouTube & 1000+ sites** | Pasted links to YouTube, Vimeo, X/Twitter, TikTok, Instagram, Facebook, Reddit, SoundCloud … are routed to `yt-dlp` automatically |
 | **Browser extension** | Detects media on any page (MP4, HLS `.m3u8`, DASH `.mpd`, audio, YouTube) and sends it to this manager with one click — Chrome / Brave / Edge (MV3) and Firefox (MV2) |
+| **"Download this video" pill** | IDM-style floating button over the player on every site: click → quality list (real yt-dlp formats on YouTube/Vimeo/X/TikTok/Streamable/…, HLS variants expanded for any other site, direct files probed) → pick one → download |
 | Cookies for YouTube | If YouTube asks for a "not a bot" confirmation, point yt-dlp at your browser's cookie store (Chrome, Brave, Edge, Firefox, …) or upload a `cookies.txt` |
 | Crash recovery | On restart, anything mid-flight is parked as paused so you can resume it |
 | Filename safety | RFC 5987 names decoded; path traversal and Windows-illegal characters stripped |
@@ -134,6 +138,27 @@ No further permissions are asked beyond what the manifest declares at install:
    [addons.mozilla.org](https://addons.mozilla.org/developers/) (unsigned
    sideloading is blocked by release Firefox), or use Firefox Developer/Nightly.
 
+### The in-page "Download this video" pill
+
+On every site the content script (`extension/content.js`, same file in both
+builds) puts a small dark pill on the video player — top-left for normal
+pages, top-right on YouTube, and docked top-right of the window on yt-dlp
+pages whose player mounts late (or when no `<video>` element is present yet).
+
+- Click it → **quality panel**: on YouTube / Vimeo / X / TikTok / Instagram /
+  Facebook / Reddit / Dailymotion / Twitch / SoundCloud / Streamable / … the
+  server runs yt-dlp and lists the real formats (1080p, 720p, audio-only,
+  sizes). On any other page the extension's detected media is resolved: HLS
+  master playlists are expanded into their actual resolution variants (with
+  bandwidth), direct files are probed for size, dead URLs and tiny preview
+  files are left out, and `<video>/<source>` URLs that never hit the network
+  yet are included too.
+- Pick a row → the job goes to the manager (`/api/add` for yt-dlp and files,
+  `/api/video/grab` for HLS/DASH) and the panel confirms with the filename.
+- The pill's blue badge shows how many qualities were found; on a page with
+  just one file there is no badge.
+- No video page at all (search results, home pages) → no pill.
+
 ### What the popup shows
 
 - **Manager running / offline** — whether the local server at `localhost:8770`
@@ -175,6 +200,7 @@ All JSON, all under `/api`.
 | `POST` | `/api/video/inspect` | `{url}` — playlist type / variants / segment count |
 | `POST` | `/api/video/grab` | `{url, filename?}` — mux a stream to MP4 |
 | `POST` | `/api/youtube/inspect` | `{url}` — yt-dlp metadata and available formats |
+| `POST` | `/api/page/inspect` | `{url, ytdlp?, candidates?}` — quality list for the in-page pill: yt-dlp rows or resolved HLS variants / probed files |
 | `POST` | `/api/youtube/add` | `{url, formatId?, audioOnly?, filename?}` — queue a yt-dlp download |
 | `GET` | `/api/youtube/status` | `{available, version, cookies}` |
 | `GET`/`POST` | `/api/settings` | `{cookiesBrowser, cookiesFile}` |
@@ -245,6 +271,11 @@ idm-clone/
 - HLS/DASH with DRM (Widevine/FairPlay) will not decrypt; ffmpeg will fail and
   the row shows the error.
 - The extension detects media that a page actually loads; videos that are only
-  fetched after you press Play appear after you press Play (reopen the popup).
+  fetched after you press Play appear after you press Play (the pill appears
+  once the stream hits the network; the popup needs reopening).
+- yt-dlp formats on YouTube need cookies from a normal connection (this box's
+  IP is bot-blocked); other yt-dlp sites (Streamable, Dailymotion, …) work
+  without them. A few sites (e.g. Dailymotion) need `curl_cffi` in the venv
+  for TLS impersonation — `setup.sh` installs it.
 - The built-in token store is not used: nothing leaves your machine except the
   download requests themselves.

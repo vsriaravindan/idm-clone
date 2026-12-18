@@ -26,6 +26,14 @@
     "storage",
     "activeTab"
   ],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
   "host_permissions": [
     "<all_urls>"
   ],
