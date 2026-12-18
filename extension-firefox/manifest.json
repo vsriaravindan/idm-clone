@@ -1,0 +1,38 @@
+{
+  "manifest_version": 2,
+  "name": "IDM Clone — Video Detector",
+  "version": "1.0.0",
+  "description": "Detects videos and media on any page (YouTube, streaming sites, direct MP4/HLS) and hands them to your local Download Manager.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "browser_action": {
+    "default_title": "IDM Clone — Detected media",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  },
+  "permissions": [
+    "webRequest",
+    "<all_urls>",
+    "tabs",
+    "storage",
+    "activeTab"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "idm-clone-video-detector@local",
+      "strict_min_version": "109.0"
+    }
+  },
+  "web_accessible_resources": ["icons/*", "popup.html", "popup.js"]
+}

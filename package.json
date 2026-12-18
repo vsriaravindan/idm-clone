@@ -1,0 +1,14 @@
+{
+  "name": "idm-clone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Internet Download Manager rebuilt as a local web app: segmented downloads, resume, queue, live speed, HLS video grabbing.",
+  "type": "module",
+  "engine": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {}
+}

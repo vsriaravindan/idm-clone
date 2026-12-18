@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>IDM Clone — Media on this page</title>
+<style>
+  :root {
+    --bg: #0f1420; --panel: #171d2b; --line: #263248; --text: #e8eef8;
+    --dim: #8d9ab0; --blue: #3b82f6; --green: #22c55e; --amber: #e0a63a; --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; width: 380px; max-height: 560px; overflow-y: auto;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 9px; padding: 12px 14px;
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2;
+  }
+  .logo { width: 28px; height: 28px; flex: none; }
+  .head-text { min-width: 0; flex: 1; }
+  header h1 { font-size: 14px; margin: 0; font-weight: 650; white-space: nowrap; }
+  .sub { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status {
+    font-size: 10.5px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
+    color: var(--dim); white-space: nowrap; flex: none; text-align: right;
+  }
+  .status-top { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #555; }
+  .dot.up { background: var(--green); }
+  .dot.down { background: var(--red); }
+
+  .section { padding: 12px 14px; }
+  .section h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
+    color: var(--dim); margin: 0 0 8px; font-weight: 600;
+  }
+
+  .yt-card {
+    background: linear-gradient(135deg, #1c2540, #141a2b);
+    border: 1px solid #2f3d5e; border-radius: 10px; padding: 11px 12px; margin-bottom: 4px;
+  }
+  .yt-url { font-size: 11.5px; color: var(--dim); word-break: break-all; margin-bottom: 8px; }
+  .yt-row { display: flex; gap: 8px; flex-wrap: nowrap; }
+  .yt-row button { flex: 1 1 auto; white-space: nowrap; font-size: 12px; padding: 8px 10px; }
+  .yt-row button.primary { flex: 1.6 1 auto; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); padding: 8px 12px; font-weight: 550;
+    transition: background .12s, border-color .12s;
+  }
+  button:hover:not(:disabled) { background: #202a3e; border-color: #34435f; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary {
+    background: linear-gradient(180deg, #3b82f6, #2563eb); border-color: #2563eb; color: #fff;
+  }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  button.ghost { background: transparent; padding: 7px 10px; }
+
+  .item {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 10px; margin-bottom: 8px;
+  }
+  .item-icon {
+    width: 30px; height: 30px; flex: none; border-radius: 7px;
+    display: grid; place-items: center; background: #0f1420; border: 1px solid var(--line);
+  }
+  .item-meta { flex: 1; min-width: 0; }
+  .item-name { font-size: 12.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-kind {
+    display: inline-block; margin-top: 2px; font-size: 10px; text-transform: uppercase;
+    letter-spacing: .05em; padding: 1px 6px; border-radius: 5px; font-weight: 650;
+  }
+  .k-file { background: rgba(34,197,94,.15); color: #6ee7a5; }
+  .k-hls { background: rgba(59,130,246,.16); color: #8bb8ff; }
+  .k-audio { background: rgba(224,166,58,.16); color: #ecc46e; }
+  .k-dash { background: rgba(167,139,250,.16); color: #c4b5fd; }
+  .item-actions { display: flex; gap: 6px; flex: none; }
+  .mini { padding: 6px 10px; font-size: 12px; }
+
+  .empty {
+    text-align: center; color: #5f6d84; padding: 26px 10px; font-size: 12px;
+    border: 1px dashed var(--line); border-radius: 10px;
+  }
+  .empty b { color: #9fb0c9; }
+  .foot { padding: 0 14px 14px; display: flex; gap: 8px; align-items: center; }
+  .toast {
+    font-size: 11.5px; color: var(--green); min-height: 16px; padding: 0 14px 12px;
+  }
+  .toast.err { color: #ff8a8a; }
+  .hint { font-size: 11px; color: var(--dim); margin-top: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+    <rect width="32" height="32" rx="8" fill="#2563eb"/>
+    <path d="M16 7v11m0 0 5-5m-5 5-5-5M9 25h14" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  </svg>
+  <div class="head-text">
+    <h1>Media on this page</h1>
+    <div class="sub" id="pageHost">—</div>
+  </div>
+  <div class="status" id="serverStatus">
+    <span class="status-top"><span class="dot" id="dot"></span><span id="serverText">checking…</span></span>
+    <span id="serverSub"></span>
+  </div>
+</header>
+
+<div class="section" id="ytSection" hidden>
+  <h2>YouTube / video page</h2>
+  <div class="yt-card">
+    <div class="yt-url" id="ytUrl"></div>
+    <div class="yt-row">
+      <button class="primary" id="ytDownload">Download with video audio</button>
+      <button id="ytAudio">Audio only</button>
+    </div>
+    <div class="hint" id="ytHint"></div>
+  </div>
+</div>
+
+<div class="section">
+  <h2 id="listHeading">Detected media</h2>
+  <div id="list"></div>
+  <div class="empty" id="empty">
+    No media detected yet.<br>
+    Play a video on the page, then reopen this popup.<br>
+    <b>HLS (.m3u8) and MP4</b> streams are found as they load.
+  </div>
+</div>
+
+<div class="section" style="padding-top:0">
+  <button class="ghost" id="refresh" style="width:100%">Rescan this tab</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="popup.js"></script>
+</body>
+</html>

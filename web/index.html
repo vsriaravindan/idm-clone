@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>IDM Clone — Download Manager</title>
+<link rel="stylesheet" href="/style.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6feb'/%3E%3Cpath d='M16 7v11m0 0 5-5m-5 5-5-5M9 25h14' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="url(#g)"/>
+        <path d="M16 7v11m0 0 5-5m-5 5-5-5M9 25h14" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <defs><linearGradient id="g" x1="0" y1="0" x2="32" y2="32">
+          <stop stop-color="#2f81f7"/><stop offset="1" stop-color="#1a4fd6"/>
+        </linearGradient></defs>
+      </svg>
+      <div>
+        <h1>Download Manager</h1>
+        <p class="sub">Segmented · resumable · video grabber</p>
+      </div>
+    </div>
+
+    <div class="meters">
+      <div class="meter">
+        <span class="meter-label">Speed</span>
+        <span class="meter-value" id="globalSpeed">0 B/s</span>
+      </div>
+      <div class="meter">
+        <span class="meter-label">Active</span>
+        <span class="meter-value" id="activeCount">0</span>
+      </div>
+      <div class="meter">
+        <span class="meter-label">Done</span>
+        <span class="meter-value" id="doneCount">0</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="card add-card">
+    <form id="addForm" autocomplete="off">
+      <div class="field grow">
+        <label for="url">Paste a link</label>
+        <input id="url" name="url" type="url" placeholder="https://example.com/file.zip  ·  https://youtube.com/watch?v=...  ·  https://site/stream.m3u8" required />
+      </div>
+      <div class="field narrow">
+        <label for="parts">Connections</label>
+        <select id="parts" name="parts">
+          <option value="1">1</option>
+          <option value="4">4</option>
+          <option value="8" selected>8</option>
+          <option value="16">16</option>
+        </select>
+      </div>
+      <button class="btn primary" type="submit" id="addBtn">
+        <span>Start download</span>
+      </button>
+    </form>
+    <div class="add-foot">
+      <button class="linkbtn" id="probeBtn" type="button">Check link first</button>
+      <span class="probe-out" id="probeOut"></span>
+      <span class="spacer"></span>
+      <label class="switch">
+        <input type="checkbox" id="videoMode" />
+        <span>Video / stream mode (m3u8, mp4)</span>
+      </label>
+    </div>
+    <p class="msg" id="addMsg" role="status"></p>
+  </section>
+
+  <section class="card yt-card" id="ytCard">
+    <div class="yt-head">
+      <h2>YouTube &amp; video pages</h2>
+      <span class="yt-pill" id="ytStatus">checking…</span>
+    </div>
+    <p class="yt-desc">
+      Paste any YouTube / Vimeo / X / TikTok / Instagram link above — it is routed to <code>yt-dlp</code>
+      automatically. If YouTube asks you to confirm you are not a bot, give it your browser cookies:
+    </p>
+    <form id="ytForm" autocomplete="off">
+      <div class="field narrow">
+        <label for="cookiesBrowser">Read cookies from</label>
+        <select id="cookiesBrowser">
+          <option value="">— none —</option>
+          <option value="chrome">Chrome</option>
+          <option value="brave">Brave</option>
+          <option value="edge">Edge</option>
+          <option value="firefox">Firefox</option>
+          <option value="chromium">Chromium</option>
+          <option value="opera">Opera</option>
+          <option value="vivaldi">Vivaldi</option>
+        </select>
+      </div>
+      <button class="btn" type="submit">Save</button>
+    </form>
+    <p class="yt-hint" id="ytHint"></p>
+  </section>
+
+  <section class="list-head">
+    <h2>Downloads</h2>
+    <div class="filters" role="tablist">
+      <button class="chip active" data-filter="all">All</button>
+      <button class="chip" data-filter="downloading">Active</button>
+      <button class="chip" data-filter="queued">Queued</button>
+      <button class="chip" data-filter="paused">Paused</button>
+      <button class="chip" data-filter="complete">Done</button>
+      <button class="chip" data-filter="error">Failed</button>
+    </div>
+  </section>
+
+  <section id="list" class="list" aria-live="polite"></section>
+
+  <p class="empty" id="empty">
+    Nothing downloading yet. Drop a link above — a file, a YouTube video, a direct MP4, or a <code>.m3u8</code> stream.
+  </p>
+
+  <footer class="statusbar">
+    <span id="statusLeft">Ready</span>
+    <span class="spacer"></span>
+    <span id="totalLeft"></span>
+  </footer>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
